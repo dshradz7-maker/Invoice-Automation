@@ -1,0 +1,4 @@
+groq
+PyMuPDF
+python-dotenv
+streamlit

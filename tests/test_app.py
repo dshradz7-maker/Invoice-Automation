@@ -4,8 +4,14 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pymupdf
+import requests
 
-from app import extract_invoice_details, extract_pdf_text, make_email_draft
+from app import (
+    extract_invoice_details,
+    extract_pdf_text,
+    make_email_draft,
+    send_email_via_power_automate,
+)
 
 
 def client_returning(content):
@@ -47,7 +53,7 @@ class InvoiceAppTests(unittest.TestCase):
 
         document.close()
 
-    def test_email_draft_includes_reviewed_details_and_recipient(self):
+    def test_email_draft_returns_subject_and_body(self):
         details = {
             "company_name": "Acme Ltd",
             "invoice_number": "INV-42",
@@ -56,12 +62,56 @@ class InvoiceAppTests(unittest.TestCase):
             "tax": "10.00 USD",
         }
 
-        draft = make_email_draft(details, "review@example.com")
+        draft = make_email_draft(details)
 
-        self.assertIn("To: review@example.com", draft)
-        self.assertIn("Invoice number: INV-42", draft)
-        self.assertIn("Amount: 100.00 USD", draft)
-        self.assertIn("Tax: 10.00 USD", draft)
+        self.assertEqual(set(draft), {"subject", "body"})
+        self.assertIn("Invoice spotlight: Acme Ltd", draft["subject"])
+        self.assertIn("INV-42", draft["subject"])
+        self.assertIn("NORTHSTAR", draft["body"])
+        self.assertIn("INVOICE DESK", draft["body"])
+        self.assertIn("INVOICE SUMMARY", draft["body"])
+        self.assertIn("Invoice number</td>", draft["body"])
+        self.assertIn("INV-42</td>", draft["body"])
+        self.assertIn("100.00 USD</td>", draft["body"])
+        self.assertIn("10.00 USD</td>", draft["body"])
+
+    def test_email_html_escapes_invoice_values(self):
+        details = {
+            "company_name": "<img src=x onerror=alert(1)>",
+            "invoice_number": "INV-<42>",
+            "date": "",
+            "amount": "",
+            "tax": "",
+        }
+
+        draft = make_email_draft(details)
+
+        self.assertIn("&lt;img src=x onerror=alert(1)&gt;", draft["body"])
+        self.assertNotIn("<img src=x", draft["body"])
+        self.assertIn("Not provided", draft["body"])
+
+    def test_posts_power_automate_payload(self):
+        response = Mock()
+        with unittest.mock.patch("app.requests.post", return_value=response) as post:
+            send_email_via_power_automate("https://example.test/flow", "Subject", "Body")
+
+        post.assert_called_once_with(
+            "https://example.test/flow",
+            json={"subject": "Subject", "body": "Body"},
+            timeout=30,
+        )
+        response.raise_for_status.assert_called_once_with()
+
+    def test_reports_failed_power_automate_response(self):
+        response = Mock()
+        response.raise_for_status.side_effect = requests.HTTPError("bad response")
+        with unittest.mock.patch("app.requests.post", return_value=response):
+            with self.assertRaises(requests.HTTPError):
+                send_email_via_power_automate("https://example.test/flow", "Subject", "Body")
+
+    def test_requires_power_automate_webhook(self):
+        with self.assertRaisesRegex(ValueError, "PA_WEBHOOK_URL"):
+            send_email_via_power_automate("", "Subject", "Body")
 
 
 if __name__ == "__main__":

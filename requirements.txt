@@ -1,4 +1,5 @@
 groq
 PyMuPDF
 python-dotenv
+requests
 streamlit

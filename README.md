@@ -17,7 +17,7 @@ email to a Power Automate flow only after the user reviews and approves it.
 3. Start the app:
 
    ```powershell
-   streamlit run app.py
+   streamlit run app.py --server.port 8765
    ```
 
 Upload one or more text-based PDF invoices, extract and edit the details, and
@@ -29,5 +29,9 @@ responsible for email delivery. If a webhook request fails or times out, check
 the flow's run history before retrying because it may already have accepted the
 request. Amounts and dates are preserved as found in the invoice.
 Scanned/image-only or encrypted PDFs are not supported.
+
+The app uses a blue editorial-style header and invoice illustration. A short
+dollar-rain animation plays after Power Automate confirms a user-approved
+email request.
 
 Run the focused tests with `python -m unittest discover -s tests`.
